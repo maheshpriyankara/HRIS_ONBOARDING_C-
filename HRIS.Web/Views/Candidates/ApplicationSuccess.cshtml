@@ -1,0 +1,160 @@
+@model Candidate
+@{
+    ViewData["Title"] = "Application Submitted Successfully";
+}
+
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card border-success">
+                <div class="card-header bg-success text-white">
+                    <h4><i class="fas fa-check-circle"></i> Application Submitted Successfully!</h4>
+                </div>
+                <div class="card-body">
+                    <div class="text-center mb-4">
+                        <div class="display-1 text-success mb-3">
+                            <i class="fas fa-check-circle"></i>
+                        </div>
+                        <h3>Thank you for your application, @Model.FirstName!</h3>
+                        <p class="lead">Your application for <strong>@Model.Job?.Title</strong> has been submitted successfully.</p>
+                    </div>
+
+                    <!-- Application Details -->
+                    <div class="card mb-4">
+                        <div class="card-header">
+                            <h5>Application Details</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <p><strong>Application ID:</strong> @Model.Id</p>
+                                    <p><strong>Name:</strong> @Model.FirstName @Model.LastName</p>
+                                    <p><strong>Email:</strong> @Model.Email</p>
+                                    <p><strong>Applied Position:</strong> @Model.Job?.Title</p>
+                                </div>
+                                <div class="col-md-6">
+                                    <p><strong>Applied Date:</strong> @Model.AppliedAt.ToString("MMMM dd, yyyy hh:mm tt")</p>
+                                    <p><strong>Department:</strong> @Model.Job?.Department</p>
+                                    <p><strong>Location:</strong> @Model.Job?.Location</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI Screening Results -->
+                    @if (Model.ScreeningScore.HasValue)
+                    {
+                        <div class="card mb-4 border-info">
+                            <div class="card-header bg-info text-white">
+                                <h5><i class="fas fa-robot"></i> AI Screening Results</h5>
+                            </div>
+                            <div class="card-body">
+                                <div class="row">
+                                    <div class="col-md-4 text-center">
+                                        <div class="display-4 @GetScoreColorClass(Model.ScreeningScore.Value)">
+                                            @Model.ScreeningScore.Value.ToString("P0")
+                                        </div>
+                                        <p><strong>Overall Score</strong></p>
+                                    </div>
+                                    <div class="col-md-8">
+                                        <div class="mb-3">
+                                            <strong>Screening Result:</strong>
+                                            <span class="badge @GetScreeningResultBadgeClass(Model.ScreeningResult)">
+                                                @Model.ScreeningResult
+                                            </span>
+                                        </div>
+                                        <div class="mb-3">
+                                            <strong>Skills Detected:</strong>
+                                            @if (Model.SkillsFound != null && Model.SkillsFound.Any())
+                                            {
+                                                <div class="mt-2">
+                                                    @foreach (var skill in Model.SkillsFound)
+                                                    {
+                                                        <span class="badge bg-primary me-1 mb-1">@skill</span>
+                                                    }
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">No specific skills detected</span>
+                                            }
+                                        </div>
+                                        <div class="mb-3">
+                                            <strong>Experience Detected:</strong> @Model.ExperienceYears year(s)
+                                        </div>
+                                        <div class="mb-3">
+                                            <strong>Application Status:</strong>
+                                            <span class="badge @GetStatusBadgeClass(Model.Status)">
+                                                @Model.Status
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    <!-- Next Steps -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h5>What Happens Next?</h5>
+                        </div>
+                        <div class="card-body">
+                            <ol>
+                                <li>Your application will be reviewed by our recruitment team</li>
+                                <li>If shortlisted, you'll be contacted for an interview</li>
+                                <li>You can expect to hear back from us within 7-10 business days</li>
+                            </ol>
+                            <p class="text-muted">
+                                <small>
+                                    <i class="fas fa-info-circle"></i> 
+                                    You'll receive a confirmation email at <strong>@Model.Email</strong> shortly.
+                                </small>
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 text-center">
+                        <a asp-controller="Jobs" asp-action="Index" class="btn btn-primary me-2">
+                            <i class="fas fa-briefcase"></i> Browse More Jobs
+                        </a>
+                        <a asp-controller="Home" asp-action="Index" class="btn btn-outline-secondary">
+                            <i class="fas fa-home"></i> Return to Home
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@functions {
+    public string GetScoreColorClass(double score)
+    {
+        return score >= 0.7 ? "text-success" : score >= 0.5 ? "text-warning" : "text-danger";
+    }
+
+    public string GetScreeningResultBadgeClass(string result)
+    {
+        return result?.ToLower() switch
+        {
+            "strong_match" => "bg-success",
+            "good_match" => "bg-info",
+            "weak_match" => "bg-warning",
+            "reject" => "bg-danger",
+            _ => "bg-secondary"
+        };
+    }
+
+    public string GetStatusBadgeClass(string status)
+    {
+        return status switch
+        {
+            "Shortlisted" => "bg-success",
+            "Under Review" => "bg-warning",
+            "Rejected" => "bg-danger",
+            "Applied" => "bg-info",
+            _ => "bg-secondary"
+        };
+    }
+}

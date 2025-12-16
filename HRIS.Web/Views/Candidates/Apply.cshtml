@@ -1,0 +1,106 @@
+@model HRIS.Web.Controllers.CandidateApplyViewModel
+@{
+    ViewData["Title"] = "Apply for Job";
+}
+
+<div class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header bg-primary text-white">
+                    <h3 class="mb-0">Apply for Job</h3>
+                </div>
+                
+                <div class="card-body">
+                    @if (ViewBag.JobTitle != null)
+                    {
+                        <div class="alert alert-info">
+                            <h5>Applying for: @ViewBag.JobTitle</h5>
+                        </div>
+                    }
+                    
+                    <form asp-action="Apply" method="post" enctype="multipart/form-data">
+                        @Html.AntiForgeryToken()
+                        
+                        <!-- Hidden field for JobId -->
+                        <input type="hidden" asp-for="JobId" value="@ViewBag.JobId" />
+                        
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label asp-for="FirstName">First Name *</label>
+                                    <input asp-for="FirstName" class="form-control" />
+                                    <span asp-validation-for="FirstName" class="text-danger"></span>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label asp-for="LastName">Last Name *</label>
+                                    <input asp-for="LastName" class="form-control" />
+                                    <span asp-validation-for="LastName" class="text-danger"></span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label asp-for="Email">Email *</label>
+                                    <input asp-for="Email" class="form-control" />
+                                    <span asp-validation-for="Email" class="text-danger"></span>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label asp-for="Phone">Phone Number</label>
+                                    <input asp-for="Phone" class="form-control" />
+                                    <span asp-validation-for="Phone" class="text-danger"></span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label asp-for="ResumeText">Paste Your Resume *</label>
+                            <textarea asp-for="ResumeText" class="form-control" rows="8" 
+                                      placeholder="Copy and paste your resume text here..."></textarea>
+                            <small class="form-text text-muted">
+                                Paste your full resume text. The AI will analyze it for skills and experience.
+                            </small>
+                            <span asp-validation-for="ResumeText" class="text-danger"></span>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label asp-for="Skills">Skills (comma separated)</label>
+                            <input asp-for="Skills" class="form-control" 
+                                   placeholder="e.g., C#, .NET, SQL, JavaScript, Python" />
+                            <small class="form-text text-muted">
+                                List your key skills separated by commas
+                            </small>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label asp-for="ExperienceYears">Years of Experience</label>
+                            <input asp-for="ExperienceYears" type="number" class="form-control" min="0" max="50" />
+                            <span asp-validation-for="ExperienceYears" class="text-danger"></span>
+                        </div>
+                        
+                        <div class="form-group mt-4">
+                            <button type="submit" class="btn btn-success btn-lg">
+                                <i class="fas fa-paper-plane"></i> Submit Application
+                            </button>
+                            <a href="javascript:history.back()" class="btn btn-secondary btn-lg">
+                                <i class="fas fa-arrow-left"></i> Back
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

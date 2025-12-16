@@ -1,0 +1,57 @@
+@model List<HRIS.Web.Models.JobApiModel>
+
+@{
+    ViewData["Title"] = "Job Openings";
+}
+
+<div class="container mt-4">
+    <h2>Job Openings</h2>
+    
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success">@TempData["SuccessMessage"]</div>
+    }
+    
+    @if (ViewBag.ErrorMessage != null)
+    {
+        <div class="alert alert-warning">@ViewBag.ErrorMessage</div>
+    }
+    
+    <div class="mb-3">
+        <a asp-action="Create" class="btn btn-primary">Create New Job</a>
+    </div>
+    
+    @if (Model == null || !Model.Any())
+    {
+        <div class="alert alert-info">
+            No job openings available at the moment.
+        </div>
+    }
+    else
+    {
+        <div class="row">
+            @foreach (var job in Model)
+            {
+                <div class="col-md-4 mb-3">
+                    <div class="card">
+                        <div class="card-body">
+                            <h5 class="card-title">@job.Title</h5>
+                            <h6 class="card-subtitle mb-2 text-muted">@job.Department</h6>
+                            <p class="card-text">@(job.Description.Length > 100 ? job.Description.Substring(0, 100) + "..." : job.Description)</p>
+                            <p><strong>Experience:</strong> @job.MinExperience+ years</p>
+                            <p><strong>Status:</strong> 
+                                <span class="badge @(job.Status == "open" ? "bg-success" : "bg-secondary")">
+                                    @job.Status
+                                </span>
+                            </p>
+                            <div class="btn-group" role="group">
+                                <a asp-action="Details" asp-route-id="@job.Id" class="btn btn-info btn-sm">View Details</a>
+                                <a asp-controller="Candidates" asp-action="Apply" asp-route-jobId="@job.Id" class="btn btn-success btn-sm">Apply Now</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>

@@ -1,0 +1,663 @@
+@{
+    ViewData["Title"] = "Candidate Matching";
+    var jobs = ViewBag.Jobs as List<JobApiModel> ?? new List<JobApiModel>();
+}
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <h1 class="h3">Candidate Matching</h1>
+            <p class="text-muted">Use AI to match existing candidates with job requirements</p>
+        </div>
+    </div>
+
+    @if (TempData["ErrorMessage"] != null)
+    {
+        <div class="alert alert-danger">
+            @TempData["ErrorMessage"]
+        </div>
+    }
+
+    <div class="card">
+        <div class="card-body">
+            <form method="post" asp-action="Match" id="matchingForm">
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="mb-3">
+                            <label for="JobId" class="form-label">Select Job *</label>
+                            <select class="form-select" id="JobId" name="JobId" required>
+                                <option value="">-- Select a Job --</option>
+                                @foreach (var job in jobs)
+                                {
+                                    <option value="@job.Id">@job.Title (@job.Department)</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="mb-3">
+                            <label for="Limit" class="form-label">Results Limit</label>
+                            <input type="number" class="form-control" id="Limit" name="Limit" value="20" min="1" max="100">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="mb-3">
+                            <label class="form-label">&nbsp;</label>
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="IncludeDetails" name="IncludeDetails" value="true" checked>
+                                <label class="form-check-label" for="IncludeDetails">
+                                    Include Details
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Candidate Search Section -->
+                <div class="mb-3">
+                    <label class="form-label">Filter Candidates (Optional)</label>
+                    <div class="form-text">Leave empty to match all candidates. Type at least 2 characters to search.</div>
+                    
+                    <!-- Selected candidates display -->
+                    <div class="mb-2">
+                        <div id="selectedCandidatesDisplay" class="d-flex flex-wrap gap-2" style="display: none;">
+                            <!-- Selected candidates will appear here -->
+                        </div>
+                    </div>
+                    
+                    <!-- Search input with dropdown -->
+                    <div class="position-relative">
+                        <div class="input-group">
+                            <input type="text" class="form-control" id="candidateFilter" 
+                                   placeholder="Search candidates by name, email, or position..."
+                                   autocomplete="off">
+                            <button class="btn btn-outline-secondary" type="button" id="clearSelection">
+                                <i class="fas fa-times"></i>
+                            </button>
+                            <button class="btn btn-outline-primary" type="button" id="selectCandidatesBtn">
+                                <i class="fas fa-users"></i>
+                            </button>
+                        </div>
+                        
+                        <!-- Search suggestions dropdown -->
+                        <div id="searchSuggestions" class="border rounded shadow-sm bg-white mt-1" 
+                             style="display: none; position: absolute; z-index: 1000; width: 100%; max-height: 300px; overflow-y: auto;">
+                            <!-- Suggestions will appear here -->
+                        </div>
+                    </div>
+                    
+                    <input type="hidden" id="CandidateIds" name="CandidateIds" value="">
+                </div>
+
+                <!-- Advanced Options for AI Auto-Shortlist -->
+                <div class="mb-3 border p-3 rounded" id="aiOptionsSection" style="display: none;">
+                    <h6><i class="fas fa-cogs"></i> AI Auto-Shortlist Settings</h6>
+                    <div class="row">
+                        <div class="col-md-4">
+                            <label for="aiThreshold" class="form-label">Match Threshold</label>
+                            <input type="range" class="form-range" id="aiThreshold" min="0" max="1" step="0.1" value="0.5">
+                            <div class="form-text">Current: <span id="thresholdValue">0.5</span> (0.0 to 1.0)</div>
+                        </div>
+                        <div class="col-md-4">
+                            <label for="aiMaxCandidates" class="form-label">Max Candidates</label>
+                            <input type="number" class="form-control" id="aiMaxCandidates" value="10" min="1" max="50">
+                        </div>
+                        <div class="col-md-4">
+                            <label for="shortlistReason" class="form-label">Reason</label>
+                            <input type="text" class="form-control" id="shortlistReason" 
+                                   placeholder="e.g., AI Auto-shortlist" value="AI Auto-shortlist">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fas fa-robot"></i> Match Candidates
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Loading Spinner -->
+    <div id="loadingSpinner" class="text-center my-4" style="display: none;">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="mt-2">Processing...</p>
+    </div>
+
+    <!-- AI Auto-Shortlist Results Modal -->
+    <div class="modal fade" id="aiResultsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title"><i class="fas fa-robot"></i> AI Auto-Shortlist Results</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="aiResultsContent">
+                    <!-- Results will be loaded here -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary" id="refreshAfterAi">Refresh Results</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Results will be displayed here -->
+    <div id="resultsContainer"></div>
+</div>
+
+@section Scripts {
+    <script>
+        $(document).ready(function() {
+            let selectedCandidates = [];
+            
+            // Toggle AI Options
+            $('#toggleAiOptions').click(function() {
+                $('#aiOptionsSection').slideToggle();
+                $(this).toggleClass('btn-secondary btn-primary');
+            });
+            
+            // Update threshold display
+            $('#aiThreshold').on('input', function() {
+                $('#thresholdValue').text($(this).val());
+            });
+            
+            // ============ FORM SUBMISSION ============
+            $('#matchingForm').on('submit', function(e) {
+                e.preventDefault();
+                
+                $('#loadingSpinner').show();
+                $('#resultsContainer').html('');
+                
+                var formData = $(this).serialize();
+                
+                $.ajax({
+                    url: '@Url.Action("Match")',
+                    type: 'POST',
+                    data: formData,
+                    success: function(data) {
+                        $('#loadingSpinner').hide();
+                        $('#resultsContainer').html(data);
+                    },
+                    error: function(xhr) {
+                        $('#loadingSpinner').hide();
+                        $('#resultsContainer').html(
+                            '<div class="alert alert-danger">Error: ' + xhr.responseText + '</div>'
+                        );
+                    }
+                });
+            });
+
+            // ============ AI AUTO-SHORTLIST ============
+            $('#aiAutoShortlistBtn').click(function() {
+                const jobId = $('#JobId').val();
+                if (!jobId) {
+                    alert('Please select a job first');
+                    return;
+                }
+                
+                const threshold = $('#aiThreshold').val();
+                const maxCandidates = $('#aiMaxCandidates').val();
+                const reason = $('#shortlistReason').val() || 'AI Auto-shortlist';
+                
+                if (confirm(`Run AI Auto-Shortlist?\n\nJob: ${$('#JobId option:selected').text()}\nThreshold: ${threshold}\nMax Candidates: ${maxCandidates}`)) {
+                    executeAiAutoShortlist(jobId, parseFloat(threshold), parseInt(maxCandidates), reason);
+                }
+            });
+            
+            // ============ SEARCH FUNCTIONALITY ============
+            // When typing in search box
+            $('#candidateFilter').on('input', function() {
+                const searchTerm = $(this).val().trim();
+                
+                if (searchTerm.length >= 2) {
+                    fetchSearchSuggestions(searchTerm);
+                } else {
+                    $('#searchSuggestions').hide();
+                }
+            });
+            
+            // When clicking outside, hide dropdown
+            $(document).on('click', function(e) {
+                if (!$(e.target).closest('#candidateFilter, #searchSuggestions').length) {
+                    $('#searchSuggestions').hide();
+                }
+            });
+            
+            // Clear selection button
+            $('#clearSelection').click(function() {
+                selectedCandidates = [];
+                updateSelectedDisplay();
+                $('#candidateFilter').val('');
+                $('#searchSuggestions').hide();
+            });
+            
+            // Test matching button
+            $('#testMatchBtn').click(function() {
+                var jobSelect = $('#JobId');
+                if (jobSelect.val()) {
+                    $.ajax({
+                        url: '@Url.Action("GetMatchingResults")',
+                        type: 'GET',
+                        data: { jobId: jobSelect.val(), limit: 5 },
+                        success: function(response) {
+                            if (response.success) {
+                                var html = '<div class="card mt-4">';
+                                html += '<div class="card-header">';
+                                html += '<h5>Quick Test Results for: ' + response.data.job.title + '</h5>';
+                                html += '</div>';
+                                html += '<div class="card-body">';
+                                
+                                if (response.data.candidates.length > 0) {
+                                    html += '<div class="table-responsive">';
+                                    html += '<table class="table table-hover">';
+                                    html += '<thead><tr>';
+                                    html += '<th>Rank</th><th>Name</th><th>Match</th><th>Experience</th><th>Skills</th>';
+                                    html += '</tr></thead><tbody>';
+                                    
+                                    $.each(response.data.candidates, function(i, candidate) {
+                                        html += '<tr>';
+                                        html += '<td><span class="badge bg-primary">#' + candidate.rank + '</span></td>';
+                                        html += '<td>' + candidate.name + '</td>';
+                                        html += '<td><span class="badge ' + getScoreClass(candidate.matchScore) + '">' + candidate.matchPercentage + '</span></td>';
+                                        html += '<td>' + candidate.experienceYears + ' years</td>';
+                                        html += '<td>' + candidate.skills + '</td>';
+                                        html += '</tr>';
+                                    });
+                                    
+                                    html += '</tbody></table></div>';
+                                } else {
+                                    html += '<p class="text-muted">No candidates matched.</p>';
+                                }
+                                
+                                html += '</div></div>';
+                                $('#resultsContainer').html(html);
+                            } else {
+                                alert('Error: ' + response.message);
+                            }
+                        }
+                    });
+                } else {
+                    alert('Please select a job first');
+                }
+            });
+            
+            // Refresh after AI shortlist
+            $('#refreshAfterAi').click(function() {
+                $('#aiResultsModal').modal('hide');
+                if ($('#JobId').val()) {
+                    $('#matchingForm').submit();
+                }
+            });
+
+            // ============ SEARCH FUNCTIONS ============
+            function fetchSearchSuggestions(query) {
+                // Show loading in dropdown
+                $('#searchSuggestions').html(`
+                    <div class="p-3 text-center">
+                        <div class="spinner-border spinner-border-sm text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <span class="ms-2">Searching...</span>
+                    </div>
+                `).show();
+                
+                // Call C# API
+                $.ajax({
+                    url: '/api/CandidateSearch/search',
+                    type: 'GET',
+                    data: { 
+                        query: query, 
+                        limit: 8 
+                    },
+                    success: function(response) {
+                        if (response.success && response.data && response.data.length > 0) {
+                            displaySearchSuggestions(response.data, query);
+                        } else {
+                            $('#searchSuggestions').html(`
+                                <div class="p-3 text-muted text-center">
+                                    <i class="fas fa-search me-2"></i>
+                                    No candidates found
+                                </div>
+                            `).show();
+                        }
+                    },
+                    error: function() {
+                        $('#searchSuggestions').html(`
+                            <div class="p-3 text-danger text-center">
+                                <i class="fas fa-exclamation-triangle me-2"></i>
+                                Error loading suggestions
+                            </div>
+                        `).show();
+                    }
+                });
+            }
+            
+            function displaySearchSuggestions(candidates, searchTerm) {
+                let html = '<div class="list-group list-group-flush">';
+                
+                candidates.forEach(function(candidate) {
+                    const isSelected = selectedCandidates.includes(candidate.id);
+                    const highlightClass = isSelected ? 'bg-success bg-opacity-10' : '';
+                    
+                    html += `
+                        <div class="list-group-item list-group-item-action ${highlightClass}" 
+                             style="cursor: pointer; border-left: ${isSelected ? '4px solid #198754' : '4px solid transparent'}"
+                             onclick="selectCandidate('${candidate.id}', '${escapeHtml(candidate.name)}')">
+                            <div class="d-flex w-100 justify-content-between align-items-start">
+                                <div class="flex-grow-1 me-2">
+                                    <h6 class="mb-1">
+                                        ${highlightName(candidate.name, searchTerm)}
+                                        ${isSelected ? '<span class="badge bg-success ms-2">Selected</span>' : ''}
+                                    </h6>
+                                    <small class="text-muted d-block">
+                                        <i class="fas fa-envelope"></i> ${candidate.email}
+                                    </small>
+                                    <small class="text-muted">
+                                        <i class="fas fa-briefcase"></i> ${candidate.position} • 
+                                        <i class="fas fa-calendar-alt"></i> ${candidate.experience} years
+                                    </small>
+                                </div>
+                                <button class="btn btn-sm ${isSelected ? 'btn-outline-danger' : 'btn-outline-primary'}"
+                                        onclick="event.stopPropagation(); toggleCandidate('${candidate.id}', '${escapeHtml(candidate.name)}')">
+                                    ${isSelected ? 'Remove' : 'Add'}
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                html += '</div>';
+                $('#searchSuggestions').html(html).show();
+            }
+            
+            function highlightName(name, searchTerm) {
+                if (!searchTerm) return escapeHtml(name);
+                
+                const lowerName = name.toLowerCase();
+                const lowerSearch = searchTerm.toLowerCase();
+                const index = lowerName.indexOf(lowerSearch);
+                
+                if (index === -1) return escapeHtml(name);
+                
+                const before = name.substring(0, index);
+                const match = name.substring(index, index + searchTerm.length);
+                const after = name.substring(index + searchTerm.length);
+                
+                return `${escapeHtml(before)}<mark>${escapeHtml(match)}</mark>${escapeHtml(after)}`;
+            }
+            
+            // ============ AI AUTO-SHORTLIST FUNCTIONS ============
+            function executeAiAutoShortlist(jobId, threshold, maxCandidates, reason) {
+                // Show loading
+                $('#loadingSpinner').show().html(`
+                    <div class="spinner-border text-success" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2"><i class="fas fa-robot"></i> AI is analyzing and shortlisting candidates...</p>
+                    <p class="text-muted small">This may take a moment while the AI processes candidates</p>
+                `);
+                
+                $.ajax({
+                    url: '@Url.Action("AiAutoShortlist", "CandidateShortlist")',
+                    type: 'POST',
+                    contentType: 'application/json',
+                    data: JSON.stringify({
+                        jobId: jobId,
+                        threshold: threshold,
+                        maxCandidates: maxCandidates,
+                        shortlistReason: reason
+                    }),
+                    success: function(response) {
+                        $('#loadingSpinner').hide();
+                        
+                        if (response.success) {
+                            showAiShortlistResults(response);
+                        } else {
+                            alert('Error: ' + response.message);
+                        }
+                    },
+                    error: function(xhr) {
+                        $('#loadingSpinner').hide();
+                        let errorMsg = 'Request failed';
+                        try {
+                            const errorData = JSON.parse(xhr.responseText);
+                            errorMsg = errorData.message || errorMsg;
+                        } catch (e) {
+                            errorMsg = xhr.responseText || errorMsg;
+                        }
+                        alert('Error: ' + errorMsg);
+                    }
+                });
+            }
+            
+            function showAiShortlistResults(response) {
+                const data = response.data;
+                
+                let html = `
+                    <div class="alert alert-success">
+                        <h5><i class="fas fa-check-circle"></i> ${response.message || 'AI Auto-Shortlist Completed'}</h5>
+                    </div>
+                    
+                    <div class="row mb-4">
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header bg-light">
+                                    <h6 class="mb-0"><i class="fas fa-chart-bar"></i> Summary</h6>
+                                </div>
+                                <div class="card-body">
+                                    <table class="table table-sm table-borderless">
+                                        <tr>
+                                            <th class="text-muted">Job:</th>
+                                            <td>${data.jobTitle || 'N/A'}</td>
+                                        </tr>
+                                        <tr>
+                                            <th class="text-muted">Threshold:</th>
+                                            <td>${data.thresholdUsed || 'N/A'}</td>
+                                        </tr>
+                                        <tr>
+                                            <th class="text-muted">Total Analyzed:</th>
+                                            <td><span class="badge bg-info">${data.totalAnalyzed || 0}</span></td>
+                                        </tr>
+                                        <tr>
+                                            <th class="text-muted">Qualified:</th>
+                                            <td><span class="badge bg-warning">${data.qualified || 0}</span></td>
+                                        </tr>
+                                        <tr>
+                                            <th class="text-success"><strong>Shortlisted:</strong></th>
+                                            <td><strong><span class="badge bg-success">${data.shortlistedCount || 0}</span></strong></td>
+                                        </tr>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header bg-light">
+                                    <h6 class="mb-0"><i class="fas fa-chart-pie"></i> Statistics</h6>
+                                </div>
+                                <div class="card-body">
+                                    <div class="progress mb-2" style="height: 20px;">
+                                        <div class="progress-bar bg-success" style="width: ${data.totalAnalyzed > 0 ? (data.qualified/data.totalAnalyzed)*100 : 0}%">
+                                            Qualified: ${data.qualified || 0}
+                                        </div>
+                                    </div>
+                                    <div class="progress" style="height: 20px;">
+                                        <div class="progress-bar bg-info" style="width: ${data.qualified > 0 ? (data.shortlistedCount/data.qualified)*100 : 0}%">
+                                            Shortlisted: ${data.shortlistedCount || 0}
+                                        </div>
+                                    </div>
+                                    <p class="text-muted small mt-2">
+                                        <i class="fas fa-info-circle"></i> 
+                                        ${data.qualified > 0 ? Math.round((data.shortlistedCount/data.qualified)*100) : 0}% of qualified candidates were shortlisted
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                if (data.candidates && data.candidates.length > 0) {
+                    html += `
+                        <div class="card">
+                            <div class="card-header bg-light">
+                                <h6 class="mb-0"><i class="fas fa-list-ol"></i> Shortlisted Candidates</h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-hover">
+                                        <thead>
+                                            <tr>
+                                                <th width="60">Rank</th>
+                                                <th>Name</th>
+                                                <th width="120">Match Score</th>
+                                                <th width="100">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                    `;
+                    
+                    data.candidates.forEach(candidate => {
+                        const scorePercent = candidate.MatchScore ? parseFloat(candidate.MatchScore) : 0;
+                        const scoreClass = getScoreClass(scorePercent / 100);
+                        html += `
+                            <tr>
+                                <td>
+                                    <span class="badge ${scoreClass} rounded-circle p-2">
+                                        ${candidate.Rank}
+                                    </span>
+                                </td>
+                                <td>
+                                    <strong>${candidate.Name || 'Unknown'}</strong>
+                                </td>
+                                <td>
+                                    <span class="badge ${scoreClass}">${candidate.MatchScore || 'N/A'}</span>
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary" onclick="viewCandidateDetails('${candidate.id}')">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                    
+                    html += `
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    html += `
+                        <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-triangle"></i> No candidates were shortlisted. Try lowering the threshold.
+                        </div>
+                    `;
+                }
+                
+                // Update modal content and show
+                $('#aiResultsContent').html(html);
+                $('#aiResultsModal').modal('show');
+            }
+            
+            // ============ CANDIDATE SELECTION FUNCTIONS ============
+            window.selectCandidate = function(id, name) {
+                toggleCandidate(id, name);
+            };
+            
+            window.toggleCandidate = function(id, name) {
+                const index = selectedCandidates.indexOf(id);
+                
+                if (index === -1) {
+                    selectedCandidates.push(id);
+                } else {
+                    selectedCandidates.splice(index, 1);
+                }
+                
+                updateSelectedDisplay();
+                
+                // Refresh dropdown to show updated selection state
+                const currentSearch = $('#candidateFilter').val();
+                if (currentSearch && currentSearch.length >= 2) {
+                    fetchSearchSuggestions(currentSearch);
+                }
+            };
+            
+            window.removeCandidate = function(id) {
+                const index = selectedCandidates.indexOf(id);
+                if (index !== -1) {
+                    selectedCandidates.splice(index, 1);
+                    updateSelectedDisplay();
+                }
+            };
+            
+            window.clearAllCandidates = function() {
+                selectedCandidates = [];
+                updateSelectedDisplay();
+            };
+            
+            function updateSelectedDisplay() {
+                const display = $('#selectedCandidatesDisplay');
+                
+                if (selectedCandidates.length > 0) {
+                    display.show();
+                    
+                    let html = '<span class="text-muted me-2">Selected candidates:</span>';
+                    selectedCandidates.forEach(function(id, index) {
+                        html += `
+                            <span class="badge bg-primary p-2 d-inline-flex align-items-center">
+                                <span class="me-1">#${index + 1}</span>
+                                <button type="button" class="btn-close btn-close-white ms-1" 
+                                        style="font-size: 0.6rem;"
+                                        onclick="removeCandidate('${id}')"></button>
+                            </span>
+                        `;
+                    });
+                    
+                    html += ` <small class="text-muted ms-2">(${selectedCandidates.length} total)</small>`;
+                    display.html(html);
+                    
+                    $('#CandidateIds').val(selectedCandidates.join(','));
+                    $('#candidateFilter').attr('placeholder', `${selectedCandidates.length} candidates selected`);
+                } else {
+                    display.hide();
+                    $('#CandidateIds').val('');
+                    $('#candidateFilter').attr('placeholder', 'Search candidates by name, email, or position...');
+                }
+            }
+            
+            // ============ HELPER FUNCTIONS ============
+            function escapeHtml(text) {
+                if (!text) return '';
+                const map = {
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    '"': '&quot;',
+                    "'": '&#039;'
+                };
+                return text.toString().replace(/[&<>"']/g, function(m) { return map[m]; });
+            }
+            
+            function getScoreClass(score) {
+                if (score >= 0.8) return 'bg-success';
+                if (score >= 0.6) return 'bg-warning';
+                return 'bg-danger';
+            }
+            
+            function viewCandidateDetails(candidateId) {
+                // You can implement this to show candidate details
+                alert('View candidate details for ID: ' + candidateId);
+                // Example: window.open('/Candidates/Details/' + candidateId, '_blank');
+            }
+        });
+    </script>
+}

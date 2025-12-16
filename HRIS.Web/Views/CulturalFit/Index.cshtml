@@ -1,0 +1,450 @@
+@model HRIS.Web.Controllers.CulturalFitViewModel
+
+@{
+    ViewData["Title"] = "Cultural Fit Analysis";
+}
+
+<div class="container mt-4">
+    <h2>🎭 Cultural Fit Analysis</h2>
+    
+    <div class="card mb-4">
+        <div class="card-header">
+            <h5>Filter Candidates</h5>
+        </div>
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label for="jobFilter">Select Job:</label>
+                        <select id="jobFilter" class="form-control">
+                            <option value="">-- Select a Job --</option>
+                            @foreach (var job in Model.AvailableJobs)
+                            {
+                                <option value="@job.Id" selected="@(job.Id == Model.SelectedJobId)">
+                                    @job.Title - @job.Department
+                                </option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="form-group">
+                        <div class="form-check mt-4">
+                            <input type="checkbox" class="form-check-input" id="showUnanalyzedOnly" checked="@Model.ShowUnanalyzedOnly">
+                            <label class="form-check-label" for="showUnanalyzedOnly">Show only un-analyzed candidates</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="form-group">
+                        <button id="btnFilter" class="btn btn-primary mt-4">Load Candidates</button>
+                    </div>
+                </div>
+            </div>
+            
+            @if (!string.IsNullOrEmpty(Model.SelectedJobId))
+            {
+                <div class="alert alert-info mt-3">
+                    <strong>@Model.SelectedJobTitle</strong> - @Model.SelectedJobDepartment
+                    <span class="badge bg-secondary ml-2">@Model.TotalCandidates candidates</span>
+                </div>
+            }
+        </div>
+    </div>
+    
+    @if (!string.IsNullOrEmpty(Model.SelectedJobId))
+    {
+        <div class="card mb-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5>Shortlisted Candidates</h5>
+                <div>
+                    <button id="btnRefresh" class="btn btn-sm btn-secondary mr-2">
+                        <i class="fas fa-sync-alt"></i> Refresh
+                    </button>
+                    <button id="btnAnalyzeAll" class="btn btn-sm btn-success">
+                        <i class="fas fa-robot"></i> Analyze All
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                @if (Model.ShortlistedCandidates.Any())
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover" id="candidatesTable">
+                            <thead>
+                                <tr>
+                                    <th>Rank</th>
+                                    <th>Name</th>
+                                    <th>Position</th>
+                                    <th>Match Score</th>
+                                    <th>Cultural Fit</th>
+                                    <th>Team Compat.</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var candidate in Model.ShortlistedCandidates)
+                                {
+                                    var culturalFitScore = candidate.CulturalFit?.CulturalFitScore;
+                                    var teamScore = candidate.CulturalFit?.TeamCompatibilityScore;
+                                    var overallScore = candidate.CulturalFit?.OverallScore;
+                                    
+                                    <tr data-candidate-id="@candidate.CandidateId">
+                                        <td>#@candidate.ShortlistRank</td>
+                                        <td>@(string.IsNullOrEmpty(candidate.Name) ? candidate.CandidateName : candidate.Name)</td>
+                                        <td>@candidate.PositionApplied</td>
+                                        <td>
+                                            <span class="badge bg-@GetScoreColor(candidate.MatchScore)">
+                                                @(candidate.MatchScore.ToString("P0"))
+                                            </span>
+                                        </td>
+                                        <td>
+                                            @if (culturalFitScore.HasValue)
+                                            {
+                                                <span class="badge bg-@GetScoreColor(culturalFitScore.Value)">
+                                                    @(culturalFitScore.Value.ToString("P0"))
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary">Not Analyzed</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (teamScore.HasValue)
+                                            {
+                                                <span class="badge bg-@GetScoreColor(teamScore.Value)">
+                                                    @(teamScore.Value.ToString("P0"))
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-secondary">-</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (candidate.CulturalFit?.AnalysisCompleted == true)
+                                            {
+                                                <span class="badge bg-success">Analyzed</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-warning">Pending</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            @if (candidate.CulturalFit?.AnalysisCompleted != true)
+                                            {
+                                                <button class="btn btn-sm btn-outline-primary btn-analyze-single" 
+                                                        data-candidate-id="@candidate.CandidateId"
+                                                        data-job-id="@Model.SelectedJobId">
+                                                    <i class="fas fa-user-check"></i> Analyze
+                                                </button>
+                                            }
+                                            else
+                                            {
+                                                <button class="btn btn-sm btn-outline-info" 
+                                                        data-toggle="modal" 
+                                                        data-target="#detailsModal"
+                                                        data-candidate-id="@candidate.CandidateId"
+                                                        data-candidate-name="@(string.IsNullOrEmpty(candidate.Name) ? candidate.CandidateName : candidate.Name)">
+                                                    <i class="fas fa-eye"></i> View Details
+                                                </button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <div class="mt-3">
+                        <p class="text-muted">
+                            Showing @Model.ShortlistedCandidates.Count candidates 
+                            @(Model.ShowUnanalyzedOnly ? "(un-analyzed only)" : "")
+                        </p>
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-warning">
+                        No shortlisted candidates found for this job.
+                        @if (Model.ShowUnanalyzedOnly)
+                        {
+                            <br/>
+                            <small>Try unchecking "Show only un-analyzed candidates" to see all candidates.</small>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+        
+        <!-- Model Training Section -->
+        <div class="card">
+            <div class="card-header">
+                <h5>AI Model Management</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4">
+                        <button id="btnTrainModel" class="btn btn-warning btn-block">
+                            <i class="fas fa-brain"></i> Train Cultural Fit Model
+                        </button>
+                        <small class="text-muted">Trains model from dataset</small>
+                    </div>
+                    <div class="col-md-4">
+                        <button id="btnLoadModel" class="btn btn-info btn-block">
+                            <i class="fas fa-download"></i> Load Model
+                        </button>
+                        <small class="text-muted">Loads trained model from database</small>
+                    </div>
+                    <div class="col-md-4">
+                        <button id="btnModelStatus" class="btn btn-secondary btn-block">
+                            <i class="fas fa-info-circle"></i> Model Status
+                        </button>
+                        <small class="text-muted">Check model status and info</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-info">
+            <h5>👋 Welcome to Cultural Fit Analysis</h5>
+            <p>Please select a job from the dropdown above to load shortlisted candidates for cultural fit analysis.</p>
+            <p>This tool helps you analyze how well candidates align with your company's culture and team dynamics.</p>
+        </div>
+    }
+</div>
+
+<!-- Details Modal -->
+<div class="modal fade" id="detailsModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Cultural Fit Details</h5>
+                <button type="button" class="close" data-dismiss="modal">
+                    <span>&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="detailsModalBody">
+                <!-- Details will be loaded here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(document).ready(function() {
+            // Job filter change
+            $('#jobFilter').change(function() {
+                var jobId = $(this).val();
+                if (jobId) {
+                    loadCandidates(jobId);
+                }
+            });
+            
+            // Filter button click
+            $('#btnFilter').click(function() {
+                var jobId = $('#jobFilter').val();
+                var showUnanalyzedOnly = $('#showUnanalyzedOnly').is(':checked');
+                
+                if (jobId) {
+                    window.location.href = '/CulturalFit?jobId=' + jobId + '&showUnanalyzedOnly=' + showUnanalyzedOnly;
+                } else {
+                    alert('Please select a job first');
+                }
+            });
+            
+            // Refresh candidates
+            $('#btnRefresh').click(function() {
+                var jobId = '@Model.SelectedJobId';
+                var showUnanalyzedOnly = $('#showUnanalyzedOnly').is(':checked');
+                
+                if (jobId) {
+                    refreshCandidates(jobId, showUnanalyzedOnly);
+                }
+            });
+            
+            // Analyze single candidate
+            $(document).on('click', '.btn-analyze-single', function() {
+                var candidateId = $(this).data('candidate-id');
+                var jobId = $(this).data('job-id');
+                var btn = $(this);
+                
+                btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Analyzing...');
+                
+                $.post('/CulturalFit/AnalyzeSingle', {
+                    candidateId: candidateId,
+                    jobId: jobId
+                }, function(response) {
+                    if (response.success) {
+                        showToast('success', 'Analysis Complete', response.message);
+                        // Refresh the table row
+                        refreshCandidates(jobId, true);
+                    } else {
+                        showToast('error', 'Analysis Failed', response.message);
+                    }
+                }).fail(function() {
+                    showToast('error', 'Error', 'Failed to analyze candidate');
+                }).always(function() {
+                    btn.prop('disabled', false).html('<i class="fas fa-user-check"></i> Analyze');
+                });
+            });
+            
+            // Analyze all candidates
+            $('#btnAnalyzeAll').click(function() {
+            var jobId = '@Model.SelectedJobId';
+            
+            // Get ALL candidate IDs from the table rows
+            var candidateIds = [];
+            $('#candidatesTable tbody tr').each(function() {
+                var candidateId = $(this).attr('data-candidate-id');
+                if (candidateId && candidateId.trim() !== '') {
+                    candidateIds.push(candidateId);
+                }
+            });
+            
+            console.log('Found candidate IDs:', candidateIds);
+            
+            if (candidateIds.length === 0) {
+                alert('No candidates found in the table!');
+                return;
+            }
+            
+            if (!confirm(`Analyze cultural fit for ${candidateIds.length} candidates?`)) {
+                return;
+            }
+            
+            var btn = $(this);
+            btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Analyzing...');
+            
+            // Send ALL candidates to API
+            $.post('/CulturalFit/AnalyzeBatch', {
+                jobId: jobId,
+                candidateIds: candidateIds
+            }, function(response) {
+                console.log('Batch response:', response);
+                if (response.success) {
+                    alert(`✅  ${response.message}`);
+                    // Reload page to show results
+                    window.location.reload();
+                } else {
+                    alert('❌ ' + response.message);
+                }
+            }).fail(function() {
+                alert('❌ Failed to connect to server');
+            }).always(function() {
+                btn.prop('disabled', false).html('<i class="fas fa-robot"></i> Analyze All');
+            });
+        });
+            
+            // Train model
+            $('#btnTrainModel').click(function() {
+                if (!confirm('Train cultural fit model? This may take several minutes.')) {
+                    return;
+                }
+                
+                var btn = $(this);
+                btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Training...');
+                
+                $.post('/CulturalFit/TrainModel', function(response) {
+                    if (response.success) {
+                        showToast('success', 'Training Complete', response.message);
+                    } else {
+                        showToast('error', 'Training Failed', response.message);
+                    }
+                }).always(function() {
+                    btn.prop('disabled', false).html('<i class="fas fa-brain"></i> Train Cultural Fit Model');
+                });
+            });
+            
+            // Load model
+            $('#btnLoadModel').click(function() {
+                var btn = $(this);
+                btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Loading...');
+                
+                $.get('/CulturalFit/GetModelStatus', function(response) {
+                    if (response.success) {
+                        showToast('success', 'Model Status', response.message);
+                        
+                        // Show model info in modal
+                        var html = '<h6>Model Information:</h6>';
+                        html += '<pre>' + JSON.stringify(response.data, null, 2) + '</pre>';
+                        $('#detailsModalBody').html(html);
+                        $('#detailsModal').modal('show');
+                    } else {
+                        showToast('error', 'Model Status Failed', response.message);
+                    }
+                }).always(function() {
+                    btn.prop('disabled', false).html('<i class="fas fa-download"></i> Load Model');
+                });
+            });
+            
+            // Get model status
+            $('#btnModelStatus').click(function() {
+                $.get('/CulturalFit/GetModelStatus', function(response) {
+                    if (response.success) {
+                        var html = '<h6>Cultural Fit Model Status:</h6>';
+                        html += '<pre>' + JSON.stringify(response.data, null, 2) + '</pre>';
+                        $('#detailsModalBody').html(html);
+                        $('#detailsModal').modal('show');
+                    } else {
+                        showToast('error', 'Error', response.message);
+                    }
+                });
+            });
+            
+            // View details
+            $('#detailsModal').on('show.bs.modal', function(event) {
+                var button = $(event.relatedTarget);
+                var candidateId = button.data('candidate-id');
+                var candidateName = button.data('candidate-name');
+                
+                // For now, just show basic info
+                var html = `<h6>Cultural Fit Analysis for ${candidateName}</h6>`;
+                html += '<p>Detailed analysis results will be displayed here.</p>';
+                html += '<p><em>Note: Detailed view functionality to be implemented.</em></p>';
+                $('#detailsModalBody').html(html);
+            });
+            
+            // Helper functions
+            function loadCandidates(jobId) {
+                window.location.href = '/CulturalFit?jobId=' + jobId;
+            }
+            
+            function refreshCandidates(jobId, showUnanalyzedOnly) {
+                $.post('/CulturalFit/RefreshCandidates', {
+                    jobId: jobId,
+                    showUnanalyzedOnly: showUnanalyzedOnly
+                }, function(response) {
+                    if (response.success) {
+                        // In a real implementation, you would update the table
+                        // For now, just reload the page
+                        window.location.reload();
+                    } else {
+                        showToast('error', 'Refresh Failed', response.message);
+                    }
+                });
+            }
+            
+            function showToast(type, title, message) {
+                // Simple toast notification
+                alert(title + ': ' + message);
+            }
+        });
+    </script>
+}
+
+@functions {
+    private string GetScoreColor(double score)
+    {
+        if (score >= 0.8) return "success";
+        if (score >= 0.6) return "info";
+        if (score >= 0.4) return "warning";
+        return "danger";
+    }
+}

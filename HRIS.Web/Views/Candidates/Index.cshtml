@@ -1,0 +1,104 @@
+@using HRIS.Web.Models
+@model List<CandidateApiModel>
+
+@{
+    ViewData["Title"] = "Candidates";
+}
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Candidates</h2>
+        <a href="/Jobs" class="btn btn-outline-primary">
+            <i class="fas fa-briefcase"></i> View Jobs
+        </a>
+    </div>
+    
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success">
+            @TempData["SuccessMessage"]
+        </div>
+    }
+    
+    @if (Model == null || !Model.Any())
+    {
+        <div class="alert alert-info">
+            <h5>No candidates found</h5>
+            <p>No applications have been submitted yet.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped table-hover">
+                <thead class="thead-dark">
+                    <tr>
+                        <th>Name</th>
+                        <th>Position</th>
+                        <th>Email</th>
+                        <th>Experience</th>
+                        <th>Status</th>
+                        <th>Match Score</th>
+                        <th>Applied Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var candidate in Model)
+                    {
+                        <tr>
+                            <td>@candidate.Name</td>
+                            <td>@candidate.PositionApplied</td>
+                            <td>@candidate.Email</td>
+                            <td>@candidate.ExperienceYears years</td>
+                            <td>
+                                <span class="badge @GetStatusBadgeClass(candidate.Status)">
+                                    @candidate.Status.ToUpper()
+                                </span>
+                            </td>
+                            <td>
+                                @if (candidate.MatchScore.HasValue)
+                                {
+                                    <span class="badge @GetScoreBadgeClass(candidate.MatchScore.Value)">
+                                        @candidate.MatchScore.Value.ToString("F1")%
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">N/A</span>
+                                }
+                            </td>
+                            <td>@candidate.AppliedDate?.ToString("MMM dd, yyyy")</td>
+                            <td>
+                                <a href="#" class="btn btn-sm btn-info" title="View Details">
+                                    <i class="fas fa-eye"></i>
+                                </a>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@functions {
+    string GetStatusBadgeClass(string status)
+    {
+        return status?.ToLower() switch
+        {
+            "shortlisted" => "bg-success",
+            "review" => "bg-warning",
+            "rejected" => "bg-danger",
+            "applied" => "bg-info",
+            _ => "bg-secondary"
+        };
+    }
+    
+    string GetScoreBadgeClass(double score)
+    {
+        if (score >= 80) return "bg-success";
+        if (score >= 60) return "bg-warning";
+        return "bg-danger";
+    }
+}

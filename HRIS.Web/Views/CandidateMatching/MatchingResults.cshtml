@@ -1,0 +1,508 @@
+@model CandidateMatchingData
+@{
+    ViewData["Title"] = "Matching Results";
+}
+
+<div class="container-fluid">
+    <!-- Header Section with Shortlist Options -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1 class="h3">Matching Results</h1>
+            <p class="text-muted mb-0">Job: @Model.Job.Title</p>
+            <input type="hidden" id="jobId" value="@Model.Job.Id" />
+        </div>
+        <div class="btn-group" role="group">
+            <button type="button" class="btn btn-outline-primary" onclick="shortlistSelected()">
+                <i class="fas fa-star"></i> Shortlist Selected
+            </button>
+            <button type="button" class="btn btn-outline-success" onclick="autoShortlist()">
+                <i class="fas fa-robot"></i> AI Shortlist
+            </button>
+            <a href="@Url.Action("Index", new { jobId = Model.Job.Id })" class="btn btn-outline-secondary">
+                <i class="fas fa-redo"></i> Match Again
+            </a>
+        </div>
+    </div>
+
+    <!-- Shortlist Options Card -->
+    <div class="card mb-4" id="shortlistOptions" style="display: none;">
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-8">
+                    <div class="mb-3">
+                        <label for="shortlistReason" class="form-label">Shortlist Reason</label>
+                        <input type="text" class="form-control" id="shortlistReason" 
+                               placeholder="e.g., Top technical matches, Best experience fit...">
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="mb-3">
+                        <label class="form-label">&nbsp;</label>
+                        <div class="d-grid gap-2">
+                            <button type="button" class="btn btn-success" onclick="confirmShortlist()">
+                                <i class="fas fa-check"></i> Confirm Shortlist
+                            </button>
+                            <button type="button" class="btn btn-outline-danger" onclick="hideShortlistOptions()">
+                                <i class="fas fa-times"></i> Cancel
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="row">
+                <div class="col-md-12">
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle"></i> 
+                        <strong>@Model.MatchedCandidates.Count</strong> candidates available. 
+                        <span id="selectedCount">0</span> selected.
+                        <button type="button" class="btn btn-sm btn-outline-primary ms-2" onclick="selectAll()">
+                            Select All
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="clearSelection()">
+                            Clear All
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Job Summary Card -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-8">
+                    <h5 class="card-title">@Model.Job.Title</h5>
+                    <p class="card-text text-muted mb-1">@Model.Job.Department</p>
+                    <p class="card-text">
+                        <small class="text-muted">
+                            Minimum Experience: <strong>@Model.Job.MinExperience years</strong> | 
+                            Required Skills: <strong>@string.Join(", ", Model.Job.RequiredSkills)</strong>
+                        </small>
+                    </p>
+                </div>
+                <div class="col-md-4 text-end">
+                    <div class="h4 text-primary">@Model.TotalCandidates candidates matched</div>
+                    <small class="text-muted">Sorted by match score</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Results Table with Checkboxes -->
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Matched Candidates</h5>
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="selectAllCheckbox" onclick="toggleSelectAll()">
+                <label class="form-check-label" for="selectAllCheckbox">
+                    Select All
+                </label>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th width="50">
+                                <input type="checkbox" id="headerCheckbox" onclick="toggleSelectAll()">
+                            </th>
+                            <th width="60">Rank</th>
+                            <th>Candidate</th>
+                            <th width="120">Match Score</th>
+                            <th width="100">Experience</th>
+                            <th>Skills</th>
+                            <th width="100">Status</th>
+                            <th width="120">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var candidate in Model.MatchedCandidates)
+                        {
+                            <tr>
+                                <td>
+                                    <input type="checkbox" class="candidate-checkbox" 
+                                           value="@candidate.Id" 
+                                           data-candidate-name="@candidate.Name"
+                                           onchange="updateSelectionCount()">
+                                </td>
+                                <td>
+                                    <span class="badge bg-primary fs-6">#@candidate.Rank</span>
+                                </td>
+                                <td>
+                                    <div class="fw-bold">@candidate.Name</div>
+                                    <small class="text-muted">@candidate.Email</small><br>
+                                    <small>Applied: @candidate.FormattedAppliedDate</small>
+                                </td>
+                                <td>
+                                    <div class="progress" style="height: 20px;">
+                                        <div class="progress-bar @GetScoreClass(candidate.MatchScore)" 
+                                            role="progressbar" 
+                                            style="width: @((int)((candidate.MatchScore ?? 0) * 100))%">
+                                            @candidate.MatchPercentage
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge @GetExperienceClass(candidate.ExperienceYears, Model.Job.MinExperience)">
+                                        @candidate.ExperienceYears yrs
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @foreach (var skill in candidate.Skills.Take(5))
+                                        {
+                                            <span class="badge bg-light text-dark border">@skill</span>
+                                        }
+                                        @if (candidate.Skills.Count > 5)
+                                        {
+                                            <span class="badge bg-secondary">+@(candidate.Skills.Count - 5) more</span>
+                                        }
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge @GetStatusClass(candidate.Status)">@candidate.Status</span>
+                                </td>
+                                <td>
+                                    <div class="btn-group btn-group-sm" role="group">
+                                        <button type="button" class="btn btn-outline-primary" 
+                                                data-bs-toggle="modal" 
+                                                data-bs-target="#candidateModal"
+                                                onclick="showCandidateDetails('@candidate.Id')">
+                                            <i class="fas fa-eye"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-outline-success" 
+                                                onclick="shortlistSingle('@candidate.Id', '@candidate.Name.Replace("'", "\\'")')">
+                                            <i class="fas fa-star"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.MatchedCandidates.Count == 0)
+            {
+                <div class="text-center py-5">
+                    <i class="fas fa-users fa-3x text-muted mb-3"></i>
+                    <h4>No candidates matched</h4>
+                    <p class="text-muted">Try adjusting the job requirements or candidate filters</p>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- View Shortlisted Button -->
+    <div class="mt-3">
+        <button class="btn btn-outline-info" onclick="viewShortlisted()">
+            <i class="fas fa-list"></i> View Shortlisted Candidates
+        </button>
+        <button class="btn btn-outline-secondary" onclick="exportResults('csv')">
+            <i class="fas fa-file-csv"></i> Export CSV
+        </button>
+        <button class="btn btn-outline-secondary" onclick="exportResults('pdf')">
+            <i class="fas fa-file-pdf"></i> Export PDF
+        </button>
+        <button class="btn btn-outline-secondary" onclick="printResults()">
+            <i class="fas fa-print"></i> Print Results
+        </button>
+    </div>
+
+    <!-- Shortlisted Candidates Modal -->
+    <div class="modal fade" id="shortlistedModal" tabindex="-1">
+        <div class="modal-dialog modal-xl">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Shortlisted Candidates</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="shortlistedContent">
+                    <div class="text-center py-5">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="mt-2">Loading shortlisted candidates...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Candidate Details Modal -->
+<div class="modal fade" id="candidateModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Candidate Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="candidateDetailsContent">
+                <!-- AJAX loaded content -->
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // ============ SELECTION FUNCTIONS ============
+        function toggleSelectAll() {
+            const isChecked = $('#headerCheckbox').is(':checked');
+            $('.candidate-checkbox').prop('checked', isChecked);
+            updateSelectionCount();
+        }
+
+        function updateSelectionCount() {
+            const selectedCount = $('.candidate-checkbox:checked').length;
+            $('#selectedCount').text(selectedCount);
+            
+            if (selectedCount > 0) {
+                $('#shortlistOptions').show();
+            } else {
+                $('#shortlistOptions').hide();
+            }
+        }
+
+        function selectAll() {
+            $('.candidate-checkbox').prop('checked', true);
+            $('#headerCheckbox').prop('checked', true);
+            updateSelectionCount();
+        }
+
+        function clearSelection() {
+            $('.candidate-checkbox').prop('checked', false);
+            $('#headerCheckbox').prop('checked', false);
+            updateSelectionCount();
+            $('#shortlistOptions').hide();
+        }
+
+        // ============ SHORTLIST FUNCTIONS ============
+        function shortlistSelected() {
+            const selectedCount = $('.candidate-checkbox:checked').length;
+            
+            if (selectedCount === 0) {
+                alert('Please select at least one candidate to shortlist');
+                return;
+            }
+            
+            $('#shortlistOptions').show();
+            $('html, body').animate({
+                scrollTop: $('#shortlistOptions').offset().top - 20
+            }, 500);
+        }
+
+        function confirmShortlist() {
+            const jobId = $('#jobId').val();
+            const reason = $('#shortlistReason').val() || 'Manual selection';
+            const selectedIds = [];
+            const selectedNames = [];
+            
+            $('.candidate-checkbox:checked').each(function() {
+                selectedIds.push($(this).val());
+                selectedNames.push($(this).data('candidate-name'));
+            });
+            
+            if (selectedIds.length === 0) {
+                alert('No candidates selected');
+                return;
+            }
+            
+            if (confirm(`Shortlist ${selectedIds.length} candidate(s)?\n\n${selectedNames.join(', ')}`)) {
+                $.ajax({
+                    url: '@Url.Action("Shortlist", "CandidateShortlist")',
+                    type: 'POST',
+                    data: { 
+                        jobId: jobId, 
+                        candidateIds: selectedIds, 
+                        shortlistReason: reason 
+                    },
+                    success: function(response) {
+                        if (response.success) {
+                            alert('✅ Candidates shortlisted successfully!');
+                            location.reload();
+                        } else {
+                            alert('❌ Error: ' + response.message);
+                        }
+                    },
+                    error: function() {
+                        alert('❌ Failed to shortlist candidates');
+                    }
+                });
+            }
+        }
+
+        function shortlistSingle(candidateId, candidateName) {
+            const jobId = $('#jobId').val();
+            
+            if (confirm(`Shortlist ${candidateName} for this job?`)) {
+                $.ajax({
+                    url: '@Url.Action("Shortlist", "CandidateShortlist")',
+                    type: 'POST',
+                    data: { 
+                        jobId: jobId, 
+                        candidateIds: [candidateId], 
+                        shortlistReason: `Individual selection: ${candidateName}` 
+                    },
+                    success: function(response) {
+                        if (response.success) {
+                            alert('✅ Candidate shortlisted!');
+                            location.reload();
+                        } else {
+                            alert('❌ Error: ' + response.message);
+                        }
+                    },
+                    error: function() {
+                        alert('❌ Failed to shortlist candidate');
+                    }
+                });
+            }
+        }
+
+        function autoShortlist() {
+            const jobId = $('#jobId').val();
+            
+            if (confirm('Run AI auto-shortlist? This will automatically shortlist top candidates based on match score.')) {
+                $.ajax({
+                    url: '@Url.Action("AutoShortlist", "CandidateShortlist")',
+                    type: 'POST',
+                    data: { 
+                        jobId: jobId,
+                        threshold: 0.5,
+                        maxCandidates: 10
+                    },
+                    success: function(response) {
+                        if (response.success) {
+                            alert('✅ AI auto-shortlist completed!');
+                            location.reload();
+                        } else {
+                            alert('❌ Error: ' + response.message);
+                        }
+                    },
+                    error: function() {
+                        alert('❌ Auto-shortlist failed');
+                    }
+                });
+            }
+        }
+
+        function viewShortlisted() {
+            const jobId = $('#jobId').val();
+            const modal = new bootstrap.Modal(document.getElementById('shortlistedModal'));
+            
+            $.ajax({
+                url: '@Url.Action("GetShortlisted", "CandidateShortlist")',
+                type: 'GET',
+                data: { jobId: jobId },
+                success: function(response) {
+                    if (response.success && response.data && response.data.candidates) {
+                        let html = '<div class="table-responsive">';
+                        html += '<table class="table table-hover">';
+                        html += '<thead><tr>';
+                        html += '<th>Rank</th><th>Name</th><th>Email</th><th>Match Score</th>';
+                        html += '<th>Shortlist Reason</th><th>Shortlisted At</th>';
+                        html += '</tr></thead><tbody>';
+                        
+                        response.data.candidates.forEach(function(c) {
+                            html += '<tr>';
+                            html += `<td><span class="badge bg-primary">#${c.shortlistRank}</span></td>`;
+                            html += `<td>${c.candidateName}</td>`;
+                            html += `<td>${c.candidateEmail}</td>`;
+                            html += `<td><span class="badge ${getScoreClass(c.matchScore)}">${(c.matchScore * 100).toFixed(1)}%</span></td>`;
+                            html += `<td><small>${c.shortlistReason || 'N/A'}</small></td>`;
+                            html += `<td><small>${c.shortlistedAtFormatted || 'N/A'}</small></td>`;
+                            html += '</tr>';
+                        });
+                        
+                        html += '</tbody></table></div>';
+                        html += `<p class="text-muted mt-2">Total: ${response.data.candidates.length} shortlisted candidates</p>`;
+                        
+                        $('#shortlistedContent').html(html);
+                    } else {
+                        $('#shortlistedContent').html(`
+                            <div class="text-center py-5">
+                                <i class="fas fa-star fa-3x text-muted mb-3"></i>
+                                <h4>No shortlisted candidates</h4>
+                                <p class="text-muted">No candidates have been shortlisted for this job yet</p>
+                            </div>
+                        `);
+                    }
+                },
+                error: function() {
+                    $('#shortlistedContent').html(`
+                        <div class="alert alert-danger">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            Failed to load shortlisted candidates
+                        </div>
+                    `);
+                }
+            });
+            
+            modal.show();
+        }
+
+        function hideShortlistOptions() {
+            $('#shortlistOptions').hide();
+            clearSelection();
+        }
+
+        // ============ UTILITY FUNCTIONS ============
+        function getScoreClass(score) {
+            if (score >= 0.8) return 'bg-success';
+            if (score >= 0.6) return 'bg-warning';
+            return 'bg-danger';
+        }
+
+        function showCandidateDetails(candidateId) {
+            $.ajax({
+                url: '@Url.Action("Details", "Candidates")' + '?id=' + candidateId,
+                success: function(data) {
+                    $('#candidateDetailsContent').html(data);
+                }
+            });
+        }
+
+        function exportResults(format) {
+            alert('Export to ' + format + ' feature would be implemented here');
+        }
+
+        function printResults() {
+            window.print();
+        }
+    </script>
+}
+
+@functions {
+    
+    private string GetScoreClass(decimal? score)
+    {
+        if (!score.HasValue || score.Value == 0) return "bg-secondary";
+        if (score.Value >= 0.8M) return "bg-success";
+        if (score.Value >= 0.6M) return "bg-warning";
+        return "bg-danger";
+    }
+
+    private string GetExperienceClass(int candidateExp, int requiredExp)
+    {
+        if (candidateExp >= requiredExp * 1.5) return "bg-success";
+        if (candidateExp >= requiredExp) return "bg-warning";
+        return "bg-danger";
+    }
+
+    private string GetStatusClass(string status)
+    {
+        if (string.IsNullOrEmpty(status)) return "bg-secondary";
+        
+        switch (status.ToLower())
+        {
+            case "shortlisted": return "bg-success";
+            case "interview": return "bg-info";
+            case "rejected": return "bg-danger";
+            default: return "bg-secondary";
+        }
+    }
+}

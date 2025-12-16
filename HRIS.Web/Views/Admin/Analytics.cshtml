@@ -1,0 +1,226 @@
+@model HRIS.Web.Models.AdminAnalyticsViewModel
+@{
+    ViewData["Title"] = "Analytics Dashboard";
+}
+
+<div class="container mt-4">
+    <h2><i class="fas fa-chart-line"></i> Analytics Dashboard</h2>
+    
+    @if (!Model.ApiConnected)
+    {
+        <div class="alert alert-danger">
+            <h5>⚠️ AI API Connection Issue</h5>
+            <p>Unable to connect to the AI Recruitment API. Analytics data may be limited.</p>
+        </div>
+    }
+    
+    <!-- Stats Cards -->
+    <div class="row mb-4">
+        <div class="col-md-3 mb-3">
+            <div class="card text-white bg-primary">
+                <div class="card-body">
+                    <h5 class="card-title">Total Applications</h5>
+                    <h2 class="card-text">@Model.TotalApplications</h2>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3 mb-3">
+            <div class="card text-white bg-success">
+                <div class="card-body">
+                    <h5 class="card-title">Avg Match Score</h5>
+                    <h2 class="card-text">@(Model.AverageMatchScore?.ToString("F1") ?? "N/A")%</h2>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3 mb-3">
+            <div class="card text-white bg-info">
+                <div class="card-body">
+                    <h5 class="card-title">Shortlisted</h5>
+                    <h2 class="card-text">@Model.ShortlistedCount</h2>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3 mb-3">
+            <div class="card text-white bg-warning">
+                <div class="card-body">
+                    <h5 class="card-title">Avg Experience</h5>
+                    <h2 class="card-text">@(Model.AverageExperienceYears?.ToString("F1") ?? "N/A") yrs</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Charts Section -->
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Application Status Distribution</h5>
+                </div>
+                <div class="card-body">
+                    @if (Model.StatusDistribution.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Status</th>
+                                        <th>Count</th>
+                                        <th>Percentage</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var stat in Model.StatusDistribution)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <span class="badge @GetStatusBadgeClass(stat.Status)">
+                                                    @stat.Status
+                                                </span>
+                                            </td>
+                                            <td>@stat.Count</td>
+                                            <td>@stat.Percentage.ToString("F1")%</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted">No application data available</p>
+                    }
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Top Job Positions</h5>
+                </div>
+                <div class="card-body">
+                    @if (Model.TopPositions.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Position</th>
+                                        <th>Applications</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var position in Model.TopPositions)
+                                    {
+                                        <tr>
+                                            <td>@position.Position</td>
+                                            <td>@position.Count</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted">No position data available</p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Skill Analysis -->
+    <div class="row mt-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Top Skills Found in Applications</h5>
+                </div>
+                <div class="card-body">
+                    @if (Model.TopSkills.Any())
+                    {
+                        <div class="skill-tags">
+                            @foreach (var skill in Model.TopSkills)
+                            {
+                                <span class="badge bg-primary me-1 mb-1" style="font-size: 1em; padding: 8px 12px;">
+                                    @skill.Skill <span class="badge bg-light text-dark">@skill.Count</span>
+                                </span>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted">No skill data available</p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- AI Model Performance -->
+    <div class="row mt-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-robot"></i> AI Model Performance</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <p><strong>Model Status:</strong> @Model.ModelStatus.Status</p>
+                            <p><strong>ML Trained:</strong> @(Model.ModelStatus.MlTrained ? "Yes" : "No")</p>
+                        </div>
+                        <div class="col-md-3">
+                            <p><strong>Training Samples:</strong> @Model.ModelStatus.TrainingSamples</p>
+                            <p><strong>Ready for Training:</strong> @(Model.ModelStatus.ReadyForTraining ? "Yes" : "No")</p>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="progress mb-2">
+                                <div class="progress-bar bg-success" role="progressbar" 
+                                     style="width: @(Model.ModelStatus.TrainingSamples > 0 ? Math.Min(Model.ModelStatus.TrainingSamples / 100.0 * 100, 100) : 0)%">
+                                    @Model.ModelStatus.TrainingSamples samples
+                                </div>
+                            </div>
+                            <small class="text-muted">Training data collection progress</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Export/Refresh -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body text-center">
+                    <button class="btn btn-primary me-2" onclick="window.location.reload()">
+                        <i class="fas fa-sync-alt"></i> Refresh Analytics
+                    </button>
+                    <a href="/Admin/Dashboard" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left"></i> Back to Dashboard
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@functions {
+    string GetStatusBadgeClass(string status)
+    {
+        return status?.ToLower() switch
+        {
+            "shortlisted" or "recommended" => "bg-success",
+            "review" or "screening" => "bg-warning",
+            "rejected" => "bg-danger",
+            "applied" => "bg-info",
+            _ => "bg-secondary"
+        };
+    }
+}

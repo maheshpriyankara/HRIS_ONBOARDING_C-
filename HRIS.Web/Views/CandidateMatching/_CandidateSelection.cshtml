@@ -1,0 +1,267 @@
+@model List<CandidateApiModel>
+@{
+    var jobId = ViewBag.JobId as string;
+    var jobTitle = ViewBag.JobTitle as string;
+}
+
+<div class="modal fade" id="candidateSelectionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Select Candidates for: @jobTitle</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Search Bar -->
+                <div class="mb-3">
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="candidateSearchInput" 
+                               placeholder="Search by name, email, or position...">
+                        <button class="btn btn-outline-secondary" type="button" id="clearSearch">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <div id="searchSuggestions" class="dropdown-menu w-100" style="display: none;"></div>
+                </div>
+
+                <!-- Selected Count -->
+                <div class="mb-3">
+                    <span class="badge bg-primary" id="selectedCount">0 selected</span>
+                </div>
+
+                <!-- Candidates Table -->
+                <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th width="50">
+                                    <input type="checkbox" id="selectAll">
+                                </th>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Position</th>
+                                <th>Experience</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="candidatesTableBody">
+                            @foreach (var candidate in Model)
+                            {
+                                <tr data-candidate-id="@candidate.Id">
+                                    <td>
+                                        <input type="checkbox" class="candidate-checkbox" 
+                                               value="@candidate.Id">
+                                    </td>
+                                    <td>@candidate.Name</td>
+                                    <td>@candidate.Email</td>
+                                    <td>@candidate.PositionApplied</td>
+                                    <td>
+                                        <span class="badge bg-info">@candidate.ExperienceYears yrs</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge @GetStatusClass(candidate.Status)">@candidate.Status</span>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- No Results -->
+                <div id="noResults" class="text-center py-5" style="display: none;">
+                    <i class="fas fa-users fa-3x text-muted mb-3"></i>
+                    <h5>No candidates found</h5>
+                    <p class="text-muted">Try a different search term</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="confirmSelection">Select Candidates</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@functions {
+    private string GetStatusClass(string status)
+    {
+        if (string.IsNullOrEmpty(status)) return "bg-secondary";
+        
+        switch (status.ToLower())
+        {
+            case "shortlisted": return "bg-success";
+            case "interview": return "bg-info";
+            case "rejected": return "bg-danger";
+            default: return "bg-secondary";
+        }
+    }
+}
+
+<script>
+    $(document).ready(function() {
+        let selectedCandidates = [];
+        const modal = new bootstrap.Modal(document.getElementById('candidateSelectionModal'));
+
+        // Open modal when button is clicked
+        $('#selectCandidatesBtn').click(function() {
+            loadCandidates();
+            modal.show();
+        });
+
+        // Search functionality
+        $('#candidateSearchInput').on('input', function() {
+            const searchTerm = $(this).val().toLowerCase();
+            
+            if (searchTerm.length >= 2) {
+                // Show loading
+                $('#searchSuggestions').html('<div class="dropdown-item text-muted">Searching...</div>').show();
+                
+                // Fetch suggestions from API
+                $.ajax({
+                    url: '/api/CandidateSearch/search',
+                    type: 'GET',
+                    data: { query: searchTerm, limit: 8 },
+                    success: function(response) {
+                        if (response.success && response.data.length > 0) {
+                            let suggestionsHtml = '';
+                            response.data.forEach(function(candidate) {
+                                suggestionsHtml += `
+                                    <a class="dropdown-item" href="#" onclick="selectCandidateFromSearch('${candidate.id}')">
+                                        <div class="fw-bold">${candidate.name}</div>
+                                        <small class="text-muted">${candidate.email}</small><br>
+                                        <small>${candidate.position} • ${candidate.experience} yrs</small>
+                                    </a>`;
+                            });
+                            $('#searchSuggestions').html(suggestionsHtml).show();
+                        } else {
+                            $('#searchSuggestions').html('<div class="dropdown-item text-muted">No results found</div>').show();
+                        }
+                    }
+                });
+                
+                // Also filter the table
+                filterTable(searchTerm);
+            } else {
+                $('#searchSuggestions').hide();
+                filterTable(searchTerm);
+            }
+        });
+
+        // Filter table by search term
+        function filterTable(searchTerm) {
+            let visibleRows = 0;
+            
+            $('#candidatesTableBody tr').each(function() {
+                const rowText = $(this).text().toLowerCase();
+                if (searchTerm === '' || rowText.includes(searchTerm)) {
+                    $(this).show();
+                    visibleRows++;
+                } else {
+                    $(this).hide();
+                }
+            });
+            
+            // Show/hide no results message
+            if (visibleRows === 0 && searchTerm !== '') {
+                $('#noResults').show();
+                $('#candidatesTableBody').hide();
+            } else {
+                $('#noResults').hide();
+                $('#candidatesTableBody').show();
+            }
+        }
+
+        // Select all checkbox
+        $('#selectAll').change(function() {
+            const isChecked = $(this).prop('checked');
+            $('.candidate-checkbox').prop('checked', isChecked).trigger('change');
+        });
+
+        // Individual checkbox change
+        $(document).on('change', '.candidate-checkbox', function() {
+            const candidateId = $(this).val();
+            const isChecked = $(this).prop('checked');
+            
+            if (isChecked && !selectedCandidates.includes(candidateId)) {
+                selectedCandidates.push(candidateId);
+            } else if (!isChecked) {
+                selectedCandidates = selectedCandidates.filter(id => id !== candidateId);
+            }
+            
+            updateSelectedCount();
+            updateSelectAllState();
+        });
+
+        // Confirm selection
+        $('#confirmSelection').click(function() {
+            // Update the hidden input in the main form
+            $('#CandidateIds').val(selectedCandidates.join(','));
+            
+            // Show selected count in the main form
+            if (selectedCandidates.length > 0) {
+                $('#candidateFilter').val(`${selectedCandidates.length} candidates selected`);
+            }
+            
+            modal.hide();
+        });
+
+        // Clear search
+        $('#clearSearch').click(function() {
+            $('#candidateSearchInput').val('');
+            $('#searchSuggestions').hide();
+            filterTable('');
+        });
+
+        // Close suggestions when clicking outside
+        $(document).click(function(e) {
+            if (!$(e.target).closest('#candidateSearchInput, #searchSuggestions').length) {
+                $('#searchSuggestions').hide();
+            }
+        });
+
+        function updateSelectedCount() {
+            $('#selectedCount').text(`${selectedCandidates.length} selected`);
+        }
+
+        function updateSelectAllState() {
+            const totalCheckboxes = $('.candidate-checkbox').length;
+            const checkedCount = $('.candidate-checkbox:checked').length;
+            $('#selectAll').prop('checked', checkedCount === totalCheckboxes && totalCheckboxes > 0);
+        }
+
+        function loadCandidates() {
+            $.ajax({
+                url: '@Url.Action("CandidateSelectionPartial", "CandidateMatching")',
+                type: 'GET',
+                data: { jobId: '@jobId' },
+                success: function(data) {
+                    $('#candidateSelectionModal .modal-body').html($(data).find('.modal-body').html());
+                    // Re-initialize event handlers
+                    initializeEventHandlers();
+                }
+            });
+        }
+
+        function initializeEventHandlers() {
+            // Re-attach event handlers for the newly loaded content
+            $('#candidateSearchInput').on('input', function() {
+                const searchTerm = $(this).val().toLowerCase();
+                filterTable(searchTerm);
+            });
+        }
+    });
+
+    // Global function for search suggestions
+    function selectCandidateFromSearch(candidateId) {
+        // Check the corresponding checkbox
+        $(`.candidate-checkbox[value="${candidateId}"]`).prop('checked', true).trigger('change');
+        
+        // Scroll to and highlight the row
+        const $row = $(`[data-candidate-id="${candidateId}"]`);
+        $row.addClass('table-primary');
+        setTimeout(() => $row.removeClass('table-primary'), 2000);
+        
+        // Hide suggestions
+        $('#searchSuggestions').hide();
+    }
+</script>

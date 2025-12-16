@@ -1,0 +1,343 @@
+@model HRIS.Web.Controllers.AdminDashboardViewModel
+
+@{
+    ViewData["Title"] = "Admin Dashboard";
+}
+
+<div class="container mt-4">
+    <h2>Admin Dashboard</h2>
+    
+    @if (!Model.ApiConnected)
+    {
+        <div class="alert alert-danger">
+            <h5>⚠️ AI API Connection Issue</h5>
+            <p>@(string.IsNullOrEmpty(Model.ErrorMessage) ? "Unable to connect to the AI Recruitment API. Please ensure the Python API is running on http://localhost:8000" : Model.ErrorMessage)</p>
+            <a href="/" class="btn btn-outline-danger">Check API Status</a>
+        </div>
+    }
+    
+    <div class="row">
+        <!-- Stats Cards -->
+        <div class="col-md-3 mb-3">
+            <div class="card text-white bg-primary">
+                <div class="card-body">
+                    <h5 class="card-title">Total Jobs</h5>
+                    <h2 class="card-text">@Model.TotalJobs</h2>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3 mb-3">
+            <div class="card text-white bg-success">
+                <div class="card-body">
+                    <h5 class="card-title">Active Jobs</h5>
+                    <h2 class="card-text">@Model.ActiveJobs</h2>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3 mb-3">
+            <div class="card text-white bg-info">
+                <div class="card-body">
+                    <h5 class="card-title">Candidates</h5>
+                    <h2 class="card-text">@Model.TotalCandidates</h2>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-3 mb-3">
+            <div class="card @(Model.ApiStatus ? "bg-success" : "bg-danger") text-white">
+                <div class="card-body">
+                    <h5 class="card-title">API Status</h5>
+                    <h2 class="card-text">@(Model.ApiStatus ? "Online" : "Offline")</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5>AI Model Status</h5>
+                </div>
+                <div class="card-body">
+                    <p><strong>Status:</strong> @Model.ModelStatus.Status</p>
+                    <p><strong>ML Trained:</strong> @(Model.ModelStatus.MlTrained ? "Yes" : "No")</p>
+                    <p><strong>Training Samples:</strong> @Model.ModelStatus.TrainingSamples</p>
+                    <p><strong>Ready for Training:</strong> @(Model.ModelStatus.ReadyForTraining ? "Yes" : "No")</p>
+                    
+                    <!-- Cultural Fit Model Status -->
+                    @if (Model.ModelStatus.Status == "trained")
+                    {
+                        <hr />
+                        <h6>Cultural Fit Model</h6>
+                        <p><strong>R² Score:</strong> @Model.ModelStatus.R2Score.ToString("F3")</p>
+                        <p><strong>Model:</strong> @Model.ModelStatus.ModelName</p>
+                        <p><strong>Features:</strong> @Model.ModelStatus.FeatureStoreSize</p>
+                    }
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Recent Candidates</h5>
+                </div>
+                <div class="card-body">
+                    @if (Model.RecentCandidates.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>Position</th>
+                                        <th>Status</th>
+                                        <th>Score</th>
+                                        <th>Cultural Fit</th>
+                                        <th>Applied</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var candidate in Model.RecentCandidates)
+                                    {
+                                        <tr>
+                                            <td>@candidate.Name</td>
+                                            <td>@candidate.PositionApplied</td>
+                                            <td>
+                                                <span class="badge bg-@(candidate.Status?.ToLower() == "shortlisted" || candidate.Status?.ToLower() == "recommended" ? "success" : 
+                                                    candidate.Status?.ToLower() == "rejected" ? "danger" : "warning")">
+                                                    @candidate.Status
+                                                </span>
+                                            </td>
+                                            <td>
+                                                @if (candidate.MatchScore.HasValue)
+                                                {
+                                                    <span class="badge bg-@GetScoreColor(candidate.MatchScore.Value)">
+                                                        @(candidate.MatchScore.Value.ToString("P0"))
+                                                    </span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-secondary">Not Scored</span>
+                                                }
+                                            </td>
+                                            <td>
+                                                @if (candidate.CulturalFitScore.HasValue)
+                                                {
+                                                    <span class="badge bg-@GetScoreColor(candidate.CulturalFitScore.Value)">
+                                                        @(candidate.CulturalFitScore.Value.ToString("P0"))
+                                                    </span>
+                                                }
+                                                else if (candidate.Status?.ToLower() == "shortlisted")
+                                                {
+                                                    <span class="badge bg-warning">Pending</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-secondary">-</span>
+                                                }
+                                            </td>
+                                            <td>@(candidate.AppliedDate.HasValue ? candidate.AppliedDate.Value.ToString("MM/dd/yyyy") : "N/A")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted">No recent candidates</p>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Quick Actions</h5>
+                </div>
+                <div class="card-body">
+                    <!-- Primary Actions -->
+                    <a asp-controller="Jobs" asp-action="Create" class="btn btn-primary">
+                        <i class="fas fa-plus"></i> Create New Job
+                    </a>
+                    <a asp-controller="Jobs" asp-action="Index" class="btn btn-secondary">
+                        <i class="fas fa-briefcase"></i> View All Jobs
+                    </a>
+                    <a asp-controller="Candidates" asp-action="Index" class="btn btn-secondary">
+                        <i class="fas fa-users"></i> View Candidates
+                    </a>
+                    
+                    <!-- AI Actions -->
+                    <a asp-controller="CulturalFit" asp-action="Index" class="btn btn-success">
+                        <i class="fas fa-user-check"></i> Cultural Fit Analysis
+                    </a>
+                    <a asp-action="Analytics" class="btn btn-info">
+                        <i class="fas fa-chart-bar"></i> View Analytics
+                    </a>
+                    
+                    <!-- Technical Actions -->
+                    <a asp-action="DebugDatabase" class="btn btn-warning">
+                        <i class="fas fa-tools"></i> Debug Database
+                    </a>
+                    
+                    <!-- Model Management -->
+                    @if (Model.ModelStatus.MlTrained)
+                    {
+                        <button type="button" class="btn btn-outline-info" data-bs-toggle="modal" data-bs-target="#modelInfoModal">
+                            <i class="fas fa-brain"></i> AI Model Info
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Cultural Fit Quick Stats -->
+    @if (Model.CulturalFitStats != null && Model.CulturalFitStats.TotalAnalyzed > 0)
+    {
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-chart-line"></i> Cultural Fit Insights</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div class="text-center">
+                                    <h3>@Model.CulturalFitStats.TotalAnalyzed</h3>
+                                    <p class="text-muted">Candidates Analyzed</p>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="text-center">
+                                    <h3>@Model.CulturalFitStats.AverageFitScore.ToString("P0")</h3>
+                                    <p class="text-muted">Avg Cultural Fit</p>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="text-center">
+                                    <h3>@Model.CulturalFitStats.HighFitCount</h3>
+                                    <p class="text-muted">High Fit (≥80%)</p>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="text-center">
+                                    <h3>@Model.CulturalFitStats.PendingAnalysis</h3>
+                                    <p class="text-muted">Pending Analysis</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-3">
+                            <a asp-controller="CulturalFit" asp-action="Index" class="btn btn-outline-success btn-sm">
+                                <i class="fas fa-external-link-alt"></i> Go to Cultural Fit Dashboard
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Model Info Modal -->
+<div class="modal fade" id="modelInfoModal" tabindex="-1" aria-labelledby="modelInfoModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="modelInfoModalLabel">AI Model Information</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                @if (Model.ModelStatus.Status == "trained")
+                {
+                    <div class="model-info">
+                        <h6>Model Details</h6>
+                        <table class="table table-sm">
+                            <tr>
+                                <th>Model Name:</th>
+                                <td>@Model.ModelStatus.ModelName</td>
+                            </tr>
+                            <tr>
+                                <th>Model ID:</th>
+                                <td><small>@Model.ModelStatus.ModelId</small></td>
+                            </tr>
+                            <tr>
+                                <th>Status:</th>
+                                <td><span class="badge bg-success">Active</span></td>
+                            </tr>
+                            <tr>
+                                <th>R² Score:</th>
+                                <td>@Model.ModelStatus.R2Score.ToString("F3")</td>
+                            </tr>
+                            <tr>
+                                <th>Training Samples:</th>
+                                <td>@Model.ModelStatus.TrainingSamples</td>
+                            </tr>
+                            <tr>
+                                <th>Features:</th>
+                                <td>@Model.ModelStatus.FeatureStoreSize</td>
+                            </tr>
+                        </table>
+                        
+                        <h6 class="mt-3">Performance Metrics</h6>
+                        @if (Model.ModelStatus.PerformanceMetrics != null && Model.ModelStatus.PerformanceMetrics.Any())
+                        {
+                            <table class="table table-sm">
+                                @foreach (var metric in Model.ModelStatus.PerformanceMetrics)
+                                {
+                                    <tr>
+                                        <th>@metric.Key:</th>
+                                        <td>@metric.Value</td>
+                                    </tr>
+                                }
+                            </table>
+                        }
+                        else
+                        {
+                            <p class="text-muted">No detailed metrics available</p>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-warning">
+                        <h6>No Active Model</h6>
+                        <p>No trained AI model is currently active. You can:</p>
+                        <ul>
+                            <li>Train a new model</li>
+                            <li>Load an existing model</li>
+                            <li>Check model status</li>
+                        </ul>
+                        <a asp-controller="CulturalFit" asp-action="Index" class="btn btn-sm btn-outline-primary">
+                            Go to Cultural Fit to manage models
+                        </a>
+                    </div>
+                }
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <a asp-controller="CulturalFit" asp-action="Index" class="btn btn-primary">
+                    <i class="fas fa-cog"></i> Manage Models
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@functions {
+    private string GetScoreColor(double score)
+    {
+        if (score >= 0.8) return "success";
+        if (score >= 0.6) return "info";
+        if (score >= 0.4) return "warning";
+        return "danger";
+    }
+}

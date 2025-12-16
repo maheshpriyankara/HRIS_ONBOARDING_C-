@@ -1,0 +1,38 @@
+﻿@{
+    ViewData["Title"] = "HRIS - Intelligent Recruitment";
+}
+
+<div class="text-center">
+    <h1 class="display-4">Welcome to HRIS</h1>
+    <p class="lead">Intelligent Recruitment Platform powered by AI</p>
+    
+    <div class="row mt-5">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Job Seekers</h5>
+                    <p class="card-text">Find your dream job with AI-powered matching</p>
+                    <a href="@Url.Action("Index", "Jobs")" class="btn btn-primary">Browse Jobs</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Employers</h5>
+                    <p class="card-text">Hire the best talent with intelligent screening</p>
+                    <a href="@Url.Action("Dashboard", "Admin")" class="btn btn-success">Admin Dashboard</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (ViewBag.ApiStatus != null)
+    {
+        <div class="mt-4">
+            <div class="alert @((bool)ViewBag.ApiStatus ? "alert-success" : "alert-warning")">
+                <strong>ML API Status:</strong> @((bool)ViewBag.ApiStatus ? "Connected" : "Disconnected")
+            </div>
+        </div>
+    }
+</div>
